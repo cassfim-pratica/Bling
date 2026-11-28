@@ -1,0 +1,81 @@
+import { requestJson } from '../lib/http.js';
+import { RateLimiter } from '../lib/rateLimiter.js';
+
+export const DEMANDER_API_URL = 'https://api.demander.com.br/public/v1';
+
+/** 30 requisições por minuto por usuário do Demander. */
+export const demanderLimiter = new RateLimiter(2000);
+
+export interface EstoqueFilial {
+  codProduto: string;
+  codFilialUnidade: string;
+  saldoEstoque: number;
+  /** formato "Y-m-d H:i:s" */
+  dataEstoque: string;
+}
+
+export interface PrecoProduto {
+  codProduto: string;
+  codListaPreco: string;
+  valor: number;
+  percentualDescontoMaximo: number;
+  codCliente?: string;
+  [k: string]: unknown;
+}
+
+export interface PedidoPendente {
+  idPedido: number;
+  codigo: string;
+}
+
+export class DemanderClient {
+  constructor(
+    private readonly empresaId: string,
+    private readonly token: string,
+    /** chave do limitador: o limite do Demander é por usuário/token */
+    private readonly limiterKey: string,
+    private readonly opts: { fetchImpl?: typeof fetch; limiter?: RateLimiter } = {},
+  ) {}
+
+  async request<T>(method: string, path: string, query: Record<string, string | number> = {}, body?: unknown): Promise<T> {
+    const url = new URL(`${DEMANDER_API_URL}${path}`);
+    url.searchParams.set('idEmpresa', this.empresaId);
+    for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v));
+    await (this.opts.limiter ?? demanderLimiter).acquire(this.limiterKey);
+    return requestJson<T>(url.toString(), {
+      method,
+      body,
+      headers: { 'x-api-token': this.token },
+      fetchImpl: this.opts.fetchImpl,
+    });
+  }
+
+  upsertEstoqueFilial(e: EstoqueFilial) {
+    return this.request('POST', '/estoques-por-filial', {}, e);
+  }
+
+  upsertProduto(p: { codigo: string; descricao?: string; [k: string]: unknown }) {
+    return this.request('POST', '/produtos', {}, p);
+  }
+
+  upsertPreco(p: PrecoProduto) {
+    return this.request('POST', '/precos-do-produto', {}, p);
+  }
+
+  upsertCliente(c: { codigo: string; [k: string]: unknown }) {
+    return this.request('POST', '/clientes', {}, c);
+  }
+
+  async listarPedidosPendentes(): Promise<PedidoPendente[]> {
+    const res = await this.request<{ pedidos?: PedidoPendente[] }>('GET', '/pedidos/pendentes-de-integracao');
+    return res.pedidos ?? [];
+  }
+
+  getPedido(idPedido: number) {
+    return this.request<Record<string, unknown>>('GET', '/pedidos', { idPedido });
+  }
+
+  atualizarStatusPedido(idPedido: number, codStatus: number) {
+    return this.request('POST', '/pedidos/atualizar-status', {}, { idPedido, codStatus });
+  }
+}

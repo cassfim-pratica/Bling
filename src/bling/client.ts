@@ -1,0 +1,72 @@
+import { HttpError, requestJson } from '../lib/http.js';
+import { RateLimiter } from '../lib/rateLimiter.js';
+import type { BlingTokens } from '../connections/repo.js';
+import { refreshTokens, type BlingApp } from './oauth.js';
+
+export const BLING_API_URL = 'https://api.bling.com.br/Api/v3';
+
+/** 3 requisições por segundo por conta Bling. */
+export const blingLimiter = new RateLimiter(334);
+
+export interface TokenStore {
+  getBlingTokens(connectionId: string): Promise<BlingTokens | undefined>;
+  saveBlingTokens(connectionId: string, tokens: BlingTokens): Promise<void>;
+}
+
+export interface SaldoProduto {
+  produto: { id: number; codigo?: string };
+  saldoFisicoTotal: number;
+  saldoVirtualTotal: number;
+  depositos?: { id: number; saldoFisico: number; saldoVirtual: number }[];
+}
+
+export class BlingClient {
+  constructor(
+    private readonly connectionId: string,
+    private readonly app: BlingApp,
+    private readonly store: TokenStore,
+    private readonly opts: { fetchImpl?: typeof fetch; limiter?: RateLimiter } = {},
+  ) {}
+
+  private async accessToken(force = false): Promise<string> {
+    const tokens = await this.store.getBlingTokens(this.connectionId);
+    if (!tokens) throw new Error(`Conexão ${this.connectionId} ainda não autorizou o Bling`);
+    // Renova com 2 minutos de folga; o refresh token também é renovado a cada uso.
+    if (!force && tokens.expires_at - Date.now() > 120_000) return tokens.access_token;
+    const fresh = await refreshTokens(this.app, tokens.refresh_token, this.opts.fetchImpl);
+    await this.store.saveBlingTokens(this.connectionId, fresh);
+    return fresh.access_token;
+  }
+
+  async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const limiter = this.opts.limiter ?? blingLimiter;
+    const call = async (token: string) => {
+      await limiter.acquire(this.connectionId);
+      return requestJson<T>(`${BLING_API_URL}${path}`, {
+        method,
+        body,
+        headers: { Authorization: `Bearer ${token}` },
+        fetchImpl: this.opts.fetchImpl,
+      });
+    };
+    try {
+      return await call(await this.accessToken());
+    } catch (err) {
+      // Token revogado ou expirado antes da hora: tenta renovar uma vez.
+      if (err instanceof HttpError && err.status === 401) return call(await this.accessToken(true));
+      throw err;
+    }
+  }
+
+  /** Saldos de estoque por produto, com detalhe por depósito. */
+  async getSaldos(productIds: number[]): Promise<SaldoProduto[]> {
+    const qs = productIds.map((id) => `idsProdutos[]=${encodeURIComponent(id)}`).join('&');
+    const res = await this.request<{ data: SaldoProduto[] }>('GET', `/estoques/saldos?${qs}`);
+    return res.data ?? [];
+  }
+
+  async getProduto(id: number): Promise<{ id: number; codigo: string; nome: string; [k: string]: unknown }> {
+    const res = await this.request<{ data: { id: number; codigo: string; nome: string } }>('GET', `/produtos/${id}`);
+    return res.data;
+  }
+}
