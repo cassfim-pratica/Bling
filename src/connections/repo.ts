@@ -19,6 +19,17 @@ export interface Connection {
   demanderToken: string;
 }
 
+export interface ConnectionSummary {
+  id: string;
+  name: string;
+  active: boolean;
+  blingCompanyId: string | null;
+  demanderEmpresaId: string;
+  blingAuthorized: boolean;
+  blingTokenExpiresAt: string | null;
+  errors24h: number;
+}
+
 export interface EntityLink {
   blingId: string;
   demanderKey: string;
@@ -187,6 +198,87 @@ export class ConnectionRepo {
       'INSERT INTO sync_log (connection_id, module, direction, reference, status, detail) VALUES ($1, $2, $3, $4, $5, $6)',
       [entry.connectionId, entry.module, entry.direction, entry.reference ?? null, entry.status, entry.detail ?? null],
     );
+  }
+
+  // ---- Consultas para o painel de administração ----
+
+  async listConnections(): Promise<ConnectionSummary[]> {
+    const res = await this.db.query(
+      `SELECT c.id, c.name, c.active, c.bling_company_id, c.demander_empresa_id,
+              c.bling_tokens_enc IS NOT NULL AS bling_authorized, c.bling_token_expires_at,
+              (SELECT count(*)::int FROM sync_log l WHERE l.connection_id = c.id AND l.status = 'error'
+                 AND l.created_at > now() - interval '24 hours') AS errors_24h
+       FROM connections c ORDER BY c.name`,
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      active: r.active,
+      blingCompanyId: r.bling_company_id,
+      demanderEmpresaId: r.demander_empresa_id,
+      blingAuthorized: r.bling_authorized,
+      blingTokenExpiresAt: r.bling_token_expires_at,
+      errors24h: r.errors_24h,
+    }));
+  }
+
+  async listModules(id: string): Promise<{ module: string; enabled: boolean; direction: Direction; settings: Record<string, unknown> }[]> {
+    const res = await this.db.query('SELECT module, enabled, direction, settings FROM connection_modules WHERE connection_id = $1 ORDER BY module', [id]);
+    return res.rows;
+  }
+
+  async listAllMappings(id: string): Promise<Record<string, Record<string, string>>> {
+    const res = await this.db.query<{ kind: string; source_value: string; target_value: string }>(
+      `SELECT kind, source_value, target_value FROM mappings WHERE connection_id = $1 AND kind <> 'cidade' ORDER BY kind, source_value`,
+      [id],
+    );
+    const out: Record<string, Record<string, string>> = {};
+    for (const r of res.rows) (out[r.kind] ??= {})[r.source_value] = r.target_value;
+    return out;
+  }
+
+  async deleteMapping(id: string, kind: string, source: string): Promise<void> {
+    await this.db.query('DELETE FROM mappings WHERE connection_id = $1 AND kind = $2 AND source_value = $3', [id, kind, source]);
+  }
+
+  async setActive(id: string, active: boolean): Promise<void> {
+    await this.db.query('UPDATE connections SET active = $2, updated_at = now() WHERE id = $1', [id, active]);
+  }
+
+  async updateDemanderCredentials(id: string, empresaId: string, token?: string): Promise<void> {
+    if (token) {
+      await this.db.query('UPDATE connections SET demander_empresa_id = $2, demander_token_enc = $3, updated_at = now() WHERE id = $1', [
+        id, empresaId, encrypt(token, this.encryptionKey),
+      ]);
+    } else {
+      await this.db.query('UPDATE connections SET demander_empresa_id = $2, updated_at = now() WHERE id = $1', [id, empresaId]);
+    }
+  }
+
+  async recentLogs(id: string, limit = 50, onlyErrors = false) {
+    const res = await this.db.query(
+      `SELECT module, direction, reference, status, detail, created_at FROM sync_log
+       WHERE connection_id = $1 ${onlyErrors ? "AND status = 'error'" : ''} ORDER BY id DESC LIMIT $2`,
+      [id, Math.min(Math.max(limit, 1), 500)],
+    );
+    return res.rows;
+  }
+
+  async recordUnlinkedCompany(companyId: string, event: string): Promise<void> {
+    await this.db.query(
+      `INSERT INTO unlinked_companies (company_id, last_event) VALUES ($1, $2)
+       ON CONFLICT (company_id) DO UPDATE SET last_event = $2, last_seen = now(), events = unlinked_companies.events + 1`,
+      [companyId, event],
+    );
+  }
+
+  async listUnlinkedCompanies(): Promise<{ company_id: string; last_event: string; first_seen: string; last_seen: string; events: number }[]> {
+    const res = await this.db.query(
+      `SELECT u.* FROM unlinked_companies u
+       WHERE NOT EXISTS (SELECT 1 FROM connections c WHERE c.bling_company_id = u.company_id)
+       ORDER BY u.last_seen DESC LIMIT 50`,
+    );
+    return res.rows;
   }
 
   async createOAuthState(id: string, state: string): Promise<void> {

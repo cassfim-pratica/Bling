@@ -75,6 +75,30 @@ describe.skipIf(!url)('banco de dados (integração)', () => {
     expect((await repo.listLinksByState(id, 'titulo', 'aberto')).map((l) => l.blingId)).toEqual(['10']);
   });
 
+  it('consultas do painel e contas Bling sem vínculo', async () => {
+    const id = await repo.create({ name: 'Cliente F', demanderEmpresaId: '15', demanderToken: 't' });
+    await repo.setMapping(id, 'deposito_filial', '1', 'F1');
+    await repo.setMappings(id, 'cidade', new Map([['X|SP', '9']]));
+    expect(await repo.listAllMappings(id)).toEqual({ deposito_filial: { '1': 'F1' } });
+    await repo.deleteMapping(id, 'deposito_filial', '1');
+    expect(await repo.listAllMappings(id)).toEqual({});
+    await repo.log({ connectionId: id, module: 'estoque', direction: 'bling_to_demander', status: 'error', detail: 'x' });
+    expect((await repo.listConnections()).find((c) => c.id === id)).toMatchObject({ errors24h: 1, blingAuthorized: false });
+    expect(await repo.recentLogs(id, 10, true)).toHaveLength(1);
+    await repo.setActive(id, false);
+    expect((await repo.get(id))?.active).toBe(false);
+    await repo.updateDemanderCredentials(id, '16', 'tok2');
+    expect(await repo.get(id)).toMatchObject({ demanderEmpresaId: '16', demanderToken: 'tok2' });
+
+    const companyId = `emp-${id8()}`;
+    await repo.recordUnlinkedCompany(companyId, 'stock.updated');
+    await repo.recordUnlinkedCompany(companyId, 'product.updated');
+    const u = (await repo.listUnlinkedCompanies()).find((x) => x.company_id === companyId);
+    expect(u).toMatchObject({ events: 2, last_event: 'product.updated' });
+    await repo.setBlingCompanyId(id, companyId);
+    expect((await repo.listUnlinkedCompanies()).find((x) => x.company_id === companyId)).toBeUndefined();
+  });
+
   it('state do OAuth é de uso único', async () => {
     const id = await repo.create({ name: 'Cliente B', demanderEmpresaId: '11', demanderToken: 't' });
     await repo.createOAuthState(id, 'state-1');
