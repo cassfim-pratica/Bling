@@ -14,6 +14,15 @@ function setup() {
     consumeOAuthState: vi.fn(async (s: string) => (s === 'ok' ? 'conn-1' : undefined)),
     saveBlingTokens: vi.fn(async () => {}),
     create: vi.fn(async () => 'conn-novo'),
+    recordUnlinkedCompany: vi.fn(async () => {}),
+    listConnections: vi.fn(async () => [{ id: 'conn-1', name: 'Cliente A', active: true, blingCompanyId: null, demanderEmpresaId: '10', blingAuthorized: true, blingTokenExpiresAt: null, errors24h: 0 }]),
+    listUnlinkedCompanies: vi.fn(async () => [{ company_id: 'emp-x', last_event: 'stock.updated', first_seen: '', last_seen: '', events: 1 }]),
+    listModules: vi.fn(async () => []),
+    listAllMappings: vi.fn(async () => ({ deposito_filial: { '100': 'F1' } })),
+    deleteMapping: vi.fn(async () => {}),
+    setActive: vi.fn(async () => {}),
+    updateDemanderCredentials: vi.fn(async () => {}),
+    recentLogs: vi.fn(async () => []),
   } as unknown as ConnectionRepo;
   const exchange = vi.fn(async () => ({ access_token: 'a', refresh_token: 'r', expires_at: 1 }));
   const app = buildServer({ repo, boss: { send } as never, blingApp: { clientId: 'id', clientSecret: secret }, adminToken, logLevel: 'silent', exchange });
@@ -45,12 +54,57 @@ describe('POST /webhooks/bling', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('ignora conta Bling sem conexão', async () => {
-    const { app, send } = setup();
+  it('ignora conta Bling sem conexão e registra para vínculo no painel', async () => {
+    const { app, send, repo } = setup();
     const body = event('desconhecida');
     const res = await app.inject({ method: 'POST', url: '/webhooks/bling', payload: body, headers: { 'content-type': 'application/json', 'x-bling-signature-256': sig(body) } });
     expect(res.statusCode).toBe(202);
     expect(send).not.toHaveBeenCalled();
+    expect(repo.recordUnlinkedCompany).toHaveBeenCalledWith('desconhecida', 'stock.updated');
+  });
+});
+
+describe('painel', () => {
+  const auth = { authorization: `Bearer ${adminToken}` };
+
+  it('serve a página sem expor dados e com proteção contra iframe', async () => {
+    const { app } = setup();
+    const res = await app.inject({ method: 'GET', url: '/painel' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.body).toContain('Integração Bling x Demander');
+    expect(res.body).not.toContain(adminToken);
+  });
+
+  it('lista clientes e contas aguardando vínculo, só com token', async () => {
+    const { app } = setup();
+    expect((await app.inject({ method: 'GET', url: '/admin/connections' })).statusCode).toBe(401);
+    const res = await app.inject({ method: 'GET', url: '/admin/connections', headers: auth });
+    expect(res.json().connections[0].name).toBe('Cliente A');
+    expect(res.json().unlinkedCompanies[0].company_id).toBe('emp-x');
+  });
+
+  it('detalhe do cliente traz módulos e de-paras; 404 se não existir', async () => {
+    const { app } = setup();
+    const ok = await app.inject({ method: 'GET', url: '/admin/connections/conn-1', headers: auth });
+    expect(ok.json().mappings).toEqual({ deposito_filial: { '100': 'F1' } });
+    expect((await app.inject({ method: 'GET', url: '/admin/connections/nao-existe', headers: auth })).statusCode).toBe(404);
+  });
+
+  it('pausa cliente, troca credenciais do Demander e remove de-para', async () => {
+    const { app, repo } = setup();
+    await app.inject({ method: 'PATCH', url: '/admin/connections/conn-1', headers: auth, payload: { active: false, demanderEmpresaId: '11', demanderToken: 'novo' } });
+    expect(repo.setActive).toHaveBeenCalledWith('conn-1', false);
+    expect(repo.updateDemanderCredentials).toHaveBeenCalledWith('conn-1', '11', 'novo');
+    await app.inject({ method: 'DELETE', url: '/admin/connections/conn-1/mappings/deposito_filial/100', headers: auth });
+    expect(repo.deleteMapping).toHaveBeenCalledWith('conn-1', 'deposito_filial', '100');
+  });
+
+  it('registro aceita filtro de erros', async () => {
+    const { app, repo } = setup();
+    await app.inject({ method: 'GET', url: '/admin/connections/conn-1/logs?errors=1&limit=20', headers: auth });
+    expect(repo.recentLogs).toHaveBeenCalledWith('conn-1', 20, true);
   });
 });
 

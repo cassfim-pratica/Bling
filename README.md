@@ -44,7 +44,13 @@ npm test                    # testes unitários
 TEST_DATABASE_URL=postgres://... npm test   # inclui testes com Postgres real
 ```
 
-## Cadastrando um cliente
+## Painel de administração
+
+Abra `https://SEU-ENDERECO/painel` e entre com o `ADMIN_TOKEN`. Pelo painel dá para cadastrar clientes,
+gerar o link de autorização do Bling, vincular a conta Bling, ligar e configurar os módulos, preencher os
+de-paras, rodar a carga inicial e ver o registro de erros, sem usar comandos.
+
+## Cadastrando um cliente pela API
 
 Todas as rotas `/admin` exigem `Authorization: Bearer $ADMIN_TOKEN`.
 

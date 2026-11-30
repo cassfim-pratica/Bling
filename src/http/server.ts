@@ -6,6 +6,7 @@ import { authorizeUrl, exchangeCode, type BlingApp } from '../bling/oauth.js';
 import { blingEventSchema, verifyBlingSignature } from '../bling/webhook.js';
 import type { ConnectionRepo } from '../connections/repo.js';
 import { enqueueBlingEvent } from '../queue.js';
+import { PAINEL_HTML } from './painel.js';
 import { INITIAL_LOAD_EVENTS, QUEUE_INITIAL_LOAD, type InitialLoadJob } from '../initialLoad.js';
 
 declare module 'fastify' {
@@ -65,6 +66,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const connection = await deps.repo.findByBlingCompany(parsed.data.companyId);
     if (!connection) {
       req.log.warn({ companyId: parsed.data.companyId, event: parsed.data.event }, 'webhook de conta Bling sem conexão cadastrada');
+      await deps.repo.recordUnlinkedCompany(parsed.data.companyId, parsed.data.event);
       return reply.code(202).send({ ignored: true });
     }
     const queued = await enqueueBlingEvent(deps.boss, connection.id, parsed.data);
@@ -141,6 +143,54 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       await deps.boss.send(QUEUE_INITIAL_LOAD, { connectionId: id, modules: carga, pagina: 1 } satisfies InitialLoadJob);
     }
     return reply.code(202).send({ started: true, modules });
+  });
+
+  // ---- Painel de administração (página única; os dados vêm das rotas /admin, que exigem o token) ----
+  app.get('/', async (_req, reply) => reply.redirect('/painel'));
+  app.get('/painel', async (_req, reply) =>
+    reply
+      .header('Content-Security-Policy', "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+      .header('X-Frame-Options', 'DENY')
+      .type('text/html; charset=utf-8')
+      .send(PAINEL_HTML),
+  );
+
+  app.get('/admin/connections', { preHandler: requireAdmin }, async () => ({
+    connections: await deps.repo.listConnections(),
+    unlinkedCompanies: await deps.repo.listUnlinkedCompanies(),
+  }));
+
+  app.get('/admin/connections/:id', { preHandler: requireAdmin }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const summary = (await deps.repo.listConnections()).find((c) => c.id === id);
+    if (!summary) return reply.code(404).send({ error: 'conexão não encontrada' });
+    return {
+      connection: summary,
+      modules: await deps.repo.listModules(id),
+      mappings: await deps.repo.listAllMappings(id),
+    };
+  });
+
+  app.patch('/admin/connections/:id', { preHandler: requireAdmin }, async (req) => {
+    const { id } = req.params as { id: string };
+    const body = z
+      .object({ active: z.boolean().optional(), demanderEmpresaId: z.string().min(1).optional(), demanderToken: z.string().min(1).optional() })
+      .parse(req.body);
+    if (body.active !== undefined) await deps.repo.setActive(id, body.active);
+    if (body.demanderEmpresaId) await deps.repo.updateDemanderCredentials(id, body.demanderEmpresaId, body.demanderToken);
+    return { ok: true };
+  });
+
+  app.delete('/admin/connections/:id/mappings/:kind/:source', { preHandler: requireAdmin }, async (req) => {
+    const { id, kind, source } = req.params as { id: string; kind: string; source: string };
+    await deps.repo.deleteMapping(id, kind, source);
+    return { ok: true };
+  });
+
+  app.get('/admin/connections/:id/logs', { preHandler: requireAdmin }, async (req) => {
+    const { id } = req.params as { id: string };
+    const q = z.object({ limit: z.coerce.number().int().default(50), errors: z.enum(['0', '1']).default('0') }).parse(req.query);
+    return { logs: await deps.repo.recentLogs(id, q.limit, q.errors === '1') };
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
