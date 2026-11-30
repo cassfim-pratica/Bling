@@ -13,6 +13,7 @@ export const INITIAL_LOAD_EVENTS: Record<string, string> = {
   produtos: 'product.updated',
   precos: 'product.updated',
   estoque: 'stock.updated',
+  clientes: 'contact.updated',
 };
 
 export interface InitialLoadJob {
@@ -28,10 +29,13 @@ export interface InitialLoadJob {
  */
 export async function runInitialLoadPage(
   boss: Pick<PgBoss, 'send'>,
-  bling: Pick<BlingClient, 'listProdutos'>,
+  bling: Pick<BlingClient, 'listProdutos' | 'listContatos'>,
   job: InitialLoadJob,
 ): Promise<{ produtos: number; jobs: number; proxima?: number }> {
-  const produtos = await bling.listProdutos(job.pagina, PAGE_SIZE);
+  // Clientes percorrem a lista de contatos; os demais módulos, a de produtos. Por isso uma carga de cada vez.
+  const produtos = job.modules.includes('clientes')
+    ? await bling.listContatos(job.pagina, PAGE_SIZE)
+    : await bling.listProdutos(job.pagina, PAGE_SIZE);
   let jobs = 0;
   for (const p of produtos) {
     for (const module of job.modules) {

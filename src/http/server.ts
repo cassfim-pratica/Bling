@@ -130,12 +130,16 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.post('/admin/connections/:id/initial-load', { preHandler: requireAdmin }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = z
-      .object({ modules: z.array(z.enum(Object.keys(INITIAL_LOAD_EVENTS) as [string, ...string[]])).min(1).default(['produtos', 'precos', 'estoque']) })
+      .object({ modules: z.array(z.enum(Object.keys(INITIAL_LOAD_EVENTS) as [string, ...string[]])).min(1).default(['produtos', 'precos', 'estoque', 'clientes']) })
       .parse(req.body ?? {});
     // Produto sempre antes de preço e estoque.
     const order = Object.keys(INITIAL_LOAD_EVENTS);
     const modules = [...new Set(body.modules)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    await deps.boss.send(QUEUE_INITIAL_LOAD, { connectionId: id, modules, pagina: 1 } satisfies InitialLoadJob);
+    // Clientes percorrem a lista de contatos do Bling; os outros, a de produtos: viram duas cargas separadas.
+    const cargas = [modules.filter((m) => m !== 'clientes'), modules.filter((m) => m === 'clientes')].filter((c) => c.length);
+    for (const carga of cargas) {
+      await deps.boss.send(QUEUE_INITIAL_LOAD, { connectionId: id, modules: carga, pagina: 1 } satisfies InitialLoadJob);
+    }
     return reply.code(202).send({ started: true, modules });
   });
 

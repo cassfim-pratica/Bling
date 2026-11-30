@@ -54,6 +54,19 @@ describe.skipIf(!url)('banco de dados (integração)', () => {
     await expect(repo.saveLink(id, 'produto', { blingId: '2', demanderKey: 'SKU1', lastHash: null }, 'bling')).rejects.toThrow();
   });
 
+  it('de-paras em lote e cursor de polling', async () => {
+    const id = await repo.create({ name: 'Cliente D', demanderEmpresaId: '13', demanderToken: 't' });
+    await repo.setMappings(id, 'cidade', new Map([['SAO PAULO|SP', '1'], ['RIO DE JANEIRO|RJ', '2']]));
+    await repo.setMappings(id, 'cidade', new Map([['SAO PAULO|SP', '3']]));
+    expect(await repo.getMappings(id, 'cidade')).toEqual(new Map([['SAO PAULO|SP', '3'], ['RIO DE JANEIRO|RJ', '2']]));
+    expect(await repo.getCursor(id, 'clientes')).toBeUndefined();
+    await repo.setCursor(id, 'clientes', '2026-11-30 10:00:00');
+    await repo.setCursor(id, 'clientes', '2026-11-30 11:00:00');
+    expect(await repo.getCursor(id, 'clientes')).toBe('2026-11-30 11:00:00');
+    await repo.setModule(id, 'clientes', 'both');
+    expect(await repo.listConnectionsWithModule('clientes')).toContain(id);
+  });
+
   it('state do OAuth é de uso único', async () => {
     const id = await repo.create({ name: 'Cliente B', demanderEmpresaId: '11', demanderToken: 't' });
     await repo.createOAuthState(id, 'state-1');

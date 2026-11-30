@@ -30,7 +30,7 @@ Bling <--API v3---- [ middleware ] <--polling-------------- Demander
 | precos (lista padrão + uma lista por loja do Bling) | Bling -> Demander | Pronto (fase 1) |
 | estoque | Bling -> Demander | Pronto (fase 0) |
 | pedidos | Demander -> Bling, status de volta | Pronto (fase 2) |
-| clientes | Nos dois sentidos | Fase 3 |
+| clientes | Nos dois sentidos | Pronto (fase 3) |
 | contas a receber | Bling -> Demander | Fase 4 |
 
 ## Rodando localmente
@@ -102,17 +102,31 @@ curl -X PUT $URL/admin/connections/<id>/mappings/filial_loja ... -d '{"<codFilia
 curl -X PUT $URL/admin/connections/<id>/mappings/vendedor ... -d '{"<codVendedor>":"<id do vendedor no Bling>"}'
 ```
 
-Por enquanto o cliente do pedido precisa já existir no Bling (procurado pelo CPF/CNPJ). A criação automática
-de clientes vem na fase 3.
+Se o cliente do pedido ainda não existir no Bling, ele é criado a partir do cadastro do Demander
+(desligue com `"criarCliente": false` nas configurações do módulo pedidos).
+
+### Clientes
+
+- **Bling -> Demander:** o Bling manda no cadastro. Toda alteração de contato no Bling é gravada no Demander
+  (código = CPF/CNPJ só com números, para clientes que nasceram no Bling).
+- **Demander -> Bling:** a cada 3 minutos, clientes novos cadastrados no Demander são criados no Bling.
+  Antes, o CPF/CNPJ é procurado no Bling; se já existir, os dois são só vinculados. Alterações no Demander
+  de clientes já vinculados são ignoradas (o Bling é o dono), o que evita loops.
+- A cidade é convertida pelo nome + UF no código de cidade do Demander. A tabela de cidades é baixada uma vez.
+
+```bash
+curl -X PUT $URL/admin/connections/<id>/modules/clientes -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"direction":"both"}'
+```
 
 ### Carga inicial
 
-Envia todos os produtos do Bling, com preços e estoques, para o Demander. Roda em segundo plano e respeita
+Envia todos os produtos do Bling, com preços e estoques, e todos os clientes para o Demander. Roda em segundo plano e respeita
 o limite de 30 req/min do Demander: 1.000 produtos com produto + preço + estoque levam cerca de 1 h 40 min.
 
 ```bash
 curl -X POST $URL/admin/connections/<id>/initial-load -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"modules":["produtos","precos","estoque"]}'
+  -d '{"modules":["produtos","precos","estoque","clientes"]}'
 ```
 
 No aplicativo do Bling, configure a URL de redirecionamento como `$PUBLIC_BASE_URL/oauth/bling/callback`
@@ -125,6 +139,8 @@ e a URL de webhooks como `$PUBLIC_BASE_URL/webhooks/bling`.
 - Formato de `GET /produtos/lojas` do Bling (o código espera `loja.id` e `preco`).
 - Filtros `numeroDocumento` (contatos), `codigos[]` (produtos) e `numerosLojas[]` (pedidos) da API do Bling.
 - Formato da resposta de `GET /pedidos?idPedido=` do Demander (o código aceita o objeto direto ou dentro de `pedido`).
+- Eventos de webhook de contatos do Bling (o código espera `contact.created` e `contact.updated`).
+- Campos de cidade (`codigo`, `nome`, `uf`), `tipoPessoa` ("F"/"J") e `email` na API do Demander.
 - Se mudar o status no Demander tira o pedido da lista de pendentes.
 - Preço promocional das lojas ainda não é enviado (o Demander exige datas de início e fim).
 - Formato de `GET /estoques/saldos` do Bling (o código espera `depositos[]` com `saldoFisico` e `saldoVirtual`).

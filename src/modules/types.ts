@@ -7,13 +7,18 @@ export interface ModuleContext {
   connection: Connection;
   direction: Direction;
   settings: Record<string, unknown>;
-  repo: Pick<ConnectionRepo, 'getMappings' | 'getLink' | 'getLinkByDemanderKey' | 'saveLink' | 'log'>;
+  repo: Pick<ConnectionRepo, 'getMappings' | 'setMappings' | 'getLink' | 'getLinkByDemanderKey' | 'saveLink' | 'log' | 'getCursor' | 'setCursor'>;
   bling: Pick<
     BlingClient,
     | 'getSaldos' | 'getProduto' | 'getProdutoLojas' | 'listProdutos' | 'request'
     | 'findContatoByDocumento' | 'findProdutoByCodigo' | 'createPedidoVenda' | 'getPedidoVenda' | 'findPedidoVendaByNumeroLoja'
+    | 'getContato' | 'createContato' | 'listContatos'
   >;
-  demander: Pick<DemanderClient, 'upsertEstoqueFilial' | 'upsertProduto' | 'upsertPreco' | 'upsertCliente' | 'listarPedidosPendentes' | 'getPedido' | 'atualizarStatusPedido' | 'request'>;
+  demander: Pick<
+    DemanderClient,
+    | 'upsertEstoqueFilial' | 'upsertProduto' | 'upsertPreco' | 'upsertCliente' | 'listarPedidosPendentes' | 'getPedido'
+    | 'atualizarStatusPedido' | 'request' | 'listClientesAlterados' | 'getCliente' | 'listCidades'
+  >;
 }
 
 /** Trabalho enfileirado a partir de um webhook do Bling. */

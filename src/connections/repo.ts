@@ -96,6 +96,17 @@ export class ConnectionRepo {
     );
   }
 
+  /** Grava vários de-paras de uma vez (ex.: tabela de cidades). */
+  async setMappings(id: string, kind: string, values: Map<string, string>): Promise<void> {
+    if (values.size === 0) return;
+    await this.db.query(
+      `INSERT INTO mappings (connection_id, kind, source_value, target_value)
+       SELECT $1, $2, s, t FROM unnest($3::text[], $4::text[]) AS u(s, t)
+       ON CONFLICT (connection_id, kind, source_value) DO UPDATE SET target_value = EXCLUDED.target_value`,
+      [id, kind, [...values.keys()], [...values.values()]],
+    );
+  }
+
   async getMappings(id: string, kind: string): Promise<Map<string, string>> {
     const res = await this.db.query<{ source_value: string; target_value: string }>(
       'SELECT source_value, target_value FROM mappings WHERE connection_id = $1 AND kind = $2',
@@ -139,6 +150,22 @@ export class ConnectionRepo {
        ON CONFLICT (connection_id, entity, bling_id)
        DO UPDATE SET demander_key = $4, last_hash = $5, last_origin = $6, last_synced_at = now()`,
       [id, entity, link.blingId, link.demanderKey, link.lastHash, origin],
+    );
+  }
+
+  async getCursor(id: string, resource: string): Promise<string | undefined> {
+    const res = await this.db.query<{ cursor_value: string }>(
+      'SELECT cursor_value FROM sync_cursors WHERE connection_id = $1 AND resource = $2',
+      [id, resource],
+    );
+    return res.rows[0]?.cursor_value;
+  }
+
+  async setCursor(id: string, resource: string, value: string): Promise<void> {
+    await this.db.query(
+      `INSERT INTO sync_cursors (connection_id, resource, cursor_value) VALUES ($1, $2, $3)
+       ON CONFLICT (connection_id, resource) DO UPDATE SET cursor_value = $3, updated_at = now()`,
+      [id, resource, value],
     );
   }
 

@@ -1,6 +1,7 @@
 import type { DemanderPedido } from '../demander/client.js';
 import { hashPayload } from '../lib/hash.js';
 import type { BlingJob, ModuleContext, SyncModule } from './types.js';
+import { garantirClienteNoBling } from './clientes.js';
 
 export const MAPPING_SITUACAO_STATUS = 'situacao_status';
 export const MAPPING_FILIAL_LOJA = 'filial_loja';
@@ -96,9 +97,7 @@ export async function montarPedidoBling(ctx: ModuleContext, pedido: DemanderPedi
   const cab = pedido.cabecalho;
   const id = ctx.connection.id;
 
-  const doc = cab.cliente?.cpfCNPJCliente ?? '';
-  const contato = await ctx.bling.findContatoByDocumento(doc);
-  if (!contato) throw new Error(`Cliente ${cab.cliente?.codCliente ?? ''} (CPF/CNPJ ${doc || 'vazio'}) não encontrado no Bling`);
+  const contatoId = await resolverContatoBling(ctx, pedido);
 
   const itens = [];
   for (const item of pedido.itens) {
@@ -115,7 +114,7 @@ export async function montarPedidoBling(ctx: ModuleContext, pedido: DemanderPedi
   const body: Record<string, unknown> = {
     numeroLoja: String(cab.idPedido),
     data: (cab.dataEmissao ?? new Date().toISOString()).slice(0, 10),
-    contato: { id: contato.id },
+    contato: { id: contatoId },
     itens,
     observacoes: pedido.observacoes?.observacaoCliente ?? '',
     observacoesInternas: [`Pedido Demander ${cab.idPedido}${cab.codigo ? ` (${cab.codigo})` : ''}`, pedido.observacoes?.observacao]
@@ -140,6 +139,26 @@ export async function montarPedidoBling(ctx: ModuleContext, pedido: DemanderPedi
   if (despesas) body.outrasDespesas = despesas;
 
   return body;
+}
+
+/**
+ * Acha o cliente do pedido no Bling: pelo vínculo, pelo CPF/CNPJ e, se não existir e `settings.criarCliente`
+ * não for false, cria a partir do cadastro do Demander.
+ */
+async function resolverContatoBling(ctx: ModuleContext, pedido: DemanderPedido): Promise<number> {
+  const cli = pedido.cabecalho.cliente ?? {};
+  if (cli.codCliente) {
+    const link = await ctx.repo.getLinkByDemanderKey(ctx.connection.id, 'cliente', cli.codCliente);
+    if (link) return Number(link.blingId);
+  }
+  const doc = cli.cpfCNPJCliente ?? '';
+  const contato = await ctx.bling.findContatoByDocumento(doc);
+  if (contato) return contato.id;
+  if (ctx.settings.criarCliente !== false && cli.idCliente !== undefined) {
+    const cadastro = await ctx.demander.getCliente(cli.idCliente);
+    if (cadastro) return garantirClienteNoBling(ctx, cadastro);
+  }
+  throw new Error(`Cliente ${cli.codCliente ?? ''} (CPF/CNPJ ${doc || 'vazio'}) não encontrado no Bling`);
 }
 
 async function resolverProdutoBling(ctx: ModuleContext, codigo: string): Promise<number> {
