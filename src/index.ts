@@ -6,6 +6,7 @@ import { buildServer } from './http/server.js';
 import { startQueue } from './queue.js';
 import { startWorkers } from './worker.js';
 import { startInitialLoadWorker } from './initialLoad.js';
+import { startPoller } from './poller.js';
 
 async function main() {
   const config = loadConfig();
@@ -17,6 +18,7 @@ async function main() {
   const boss = await startQueue(config.DATABASE_URL);
   await startWorkers(boss, repo, blingApp);
   await startInitialLoadWorker(boss, repo, blingApp);
+  await startPoller(boss, repo, blingApp);
 
   const server = buildServer({ repo, boss, blingApp, adminToken: config.ADMIN_TOKEN, logLevel: config.LOG_LEVEL });
   await server.listen({ port: config.PORT, host: '0.0.0.0' });

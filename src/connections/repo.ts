@@ -113,6 +113,25 @@ export class ConnectionRepo {
     return r ? { blingId: r.bling_id, demanderKey: r.demander_key, lastHash: r.last_hash } : undefined;
   }
 
+  async getLinkByDemanderKey(id: string, entity: string, demanderKey: string): Promise<EntityLink | undefined> {
+    const res = await this.db.query(
+      'SELECT bling_id, demander_key, last_hash FROM entity_links WHERE connection_id = $1 AND entity = $2 AND demander_key = $3',
+      [id, entity, demanderKey],
+    );
+    const r = res.rows[0];
+    return r ? { blingId: r.bling_id, demanderKey: r.demander_key, lastHash: r.last_hash } : undefined;
+  }
+
+  /** Conexões ativas com o módulo ligado (usado pelo polling). */
+  async listConnectionsWithModule(module: string): Promise<string[]> {
+    const res = await this.db.query<{ id: string }>(
+      `SELECT c.id FROM connections c JOIN connection_modules m ON m.connection_id = c.id
+       WHERE c.active AND m.enabled AND m.module = $1`,
+      [module],
+    );
+    return res.rows.map((r) => r.id);
+  }
+
   async saveLink(id: string, entity: string, link: EntityLink, origin: 'bling' | 'demander'): Promise<void> {
     await this.db.query(
       `INSERT INTO entity_links (connection_id, entity, bling_id, demander_key, last_hash, last_origin, last_synced_at)

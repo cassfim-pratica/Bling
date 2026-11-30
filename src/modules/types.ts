@@ -7,8 +7,12 @@ export interface ModuleContext {
   connection: Connection;
   direction: Direction;
   settings: Record<string, unknown>;
-  repo: Pick<ConnectionRepo, 'getMappings' | 'getLink' | 'saveLink' | 'log'>;
-  bling: Pick<BlingClient, 'getSaldos' | 'getProduto' | 'getProdutoLojas' | 'listProdutos' | 'request'>;
+  repo: Pick<ConnectionRepo, 'getMappings' | 'getLink' | 'getLinkByDemanderKey' | 'saveLink' | 'log'>;
+  bling: Pick<
+    BlingClient,
+    | 'getSaldos' | 'getProduto' | 'getProdutoLojas' | 'listProdutos' | 'request'
+    | 'findContatoByDocumento' | 'findProdutoByCodigo' | 'createPedidoVenda' | 'getPedidoVenda' | 'findPedidoVendaByNumeroLoja'
+  >;
   demander: Pick<DemanderClient, 'upsertEstoqueFilial' | 'upsertProduto' | 'upsertPreco' | 'upsertCliente' | 'listarPedidosPendentes' | 'getPedido' | 'atualizarStatusPedido' | 'request'>;
 }
 

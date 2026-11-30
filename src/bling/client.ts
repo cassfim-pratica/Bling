@@ -76,6 +76,42 @@ export class BlingClient {
     return res.data ?? [];
   }
 
+  /** Procura o contato pelo CPF/CNPJ (só números). */
+  async findContatoByDocumento(documento: string): Promise<{ id: number; nome?: string } | undefined> {
+    const doc = documento.replace(/\D/g, '');
+    if (!doc) return undefined;
+    const res = await this.request<{ data: { id: number; nome?: string; numeroDocumento?: string }[] }>(
+      'GET',
+      `/contatos?numeroDocumento=${encodeURIComponent(doc)}`,
+    );
+    return (res.data ?? []).find((c) => !c.numeroDocumento || c.numeroDocumento.replace(/\D/g, '') === doc);
+  }
+
+  /** Procura o produto pelo código (SKU). */
+  async findProdutoByCodigo(codigo: string): Promise<{ id: number; codigo: string } | undefined> {
+    const res = await this.request<{ data: { id: number; codigo: string }[] }>('GET', `/produtos?codigos[]=${encodeURIComponent(codigo)}`);
+    return (res.data ?? []).find((p) => p.codigo === codigo);
+  }
+
+  async createPedidoVenda(body: Record<string, unknown>): Promise<{ id: number }> {
+    const res = await this.request<{ data: { id: number } }>('POST', '/pedidos/vendas', body);
+    return res.data;
+  }
+
+  async getPedidoVenda(id: number): Promise<BlingPedidoVenda> {
+    const res = await this.request<{ data: BlingPedidoVenda }>('GET', `/pedidos/vendas/${id}`);
+    return res.data;
+  }
+
+  /** Procura pedido já criado pelo número do pedido na loja (evita duplicar). */
+  async findPedidoVendaByNumeroLoja(numeroLoja: string): Promise<{ id: number } | undefined> {
+    const res = await this.request<{ data: { id: number; numeroLoja?: string }[] }>(
+      'GET',
+      `/pedidos/vendas?numerosLojas[]=${encodeURIComponent(numeroLoja)}`,
+    );
+    return (res.data ?? []).find((p) => p.numeroLoja === numeroLoja);
+  }
+
   /** Preços do produto em cada loja (multilojas). */
   async getProdutoLojas(idProduto: number): Promise<BlingProdutoLoja[]> {
     const res = await this.request<{ data: BlingProdutoLoja[] }>('GET', `/produtos/lojas?idProduto=${encodeURIComponent(idProduto)}`);
@@ -96,6 +132,14 @@ export interface BlingProduto {
   descricaoCurta?: string;
   categoria?: { id?: number };
   tributacao?: { ncm?: string };
+  [k: string]: unknown;
+}
+
+export interface BlingPedidoVenda {
+  id: number;
+  numero?: number;
+  numeroLoja?: string;
+  situacao?: { id: number; valor?: number };
   [k: string]: unknown;
 }
 

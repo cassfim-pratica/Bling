@@ -29,7 +29,7 @@ Bling <--API v3---- [ middleware ] <--polling-------------- Demander
 | produtos | Bling -> Demander | Pronto (fase 1) |
 | precos (lista padrão + uma lista por loja do Bling) | Bling -> Demander | Pronto (fase 1) |
 | estoque | Bling -> Demander | Pronto (fase 0) |
-| pedidos | Demander -> Bling, status de volta | Fase 2 |
+| pedidos | Demander -> Bling, status de volta | Pronto (fase 2) |
 | clientes | Nos dois sentidos | Fase 3 |
 | contas a receber | Bling -> Demander | Fase 4 |
 
@@ -82,6 +82,29 @@ curl -X PUT $URL/admin/connections/<id>/mappings/loja_lista_preco -H "Authorizat
 
 Produto excluído ou inativo no Bling fica **inativo** no Demander (não é apagado).
 
+### Pedidos
+
+A cada 3 minutos o serviço lê os pedidos pendentes de integração no Demander, cria cada um no Bling e muda o
+status no Demander para "integrado". O número do pedido do Demander vai no campo "número do pedido na loja"
+do Bling, então um pedido nunca é criado duas vezes. Quando a situação muda no Bling, o status
+correspondente é gravado no Demander.
+
+```bash
+# statusIntegrado: codStatus do Demander que indica "já está no ERP" (obrigatório)
+# statusErro: codStatus para "erro na integração" (opcional); lojaId: loja padrão do Bling (opcional)
+curl -X PUT $URL/admin/connections/<id>/modules/pedidos -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"direction":"both","settings":{"statusIntegrado":3,"statusErro":8,"lojaId":204}}'
+# Situação do Bling -> codStatus do Demander
+curl -X PUT $URL/admin/connections/<id>/mappings/situacao_status -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"<id da situação no Bling>":"<codStatus>"}'
+# Opcionais: filial do Demander -> loja do Bling, vendedor do Demander -> vendedor do Bling
+curl -X PUT $URL/admin/connections/<id>/mappings/filial_loja ... -d '{"<codFilial>":"<id da loja no Bling>"}'
+curl -X PUT $URL/admin/connections/<id>/mappings/vendedor ... -d '{"<codVendedor>":"<id do vendedor no Bling>"}'
+```
+
+Por enquanto o cliente do pedido precisa já existir no Bling (procurado pelo CPF/CNPJ). A criação automática
+de clientes vem na fase 3.
+
 ### Carga inicial
 
 Envia todos os produtos do Bling, com preços e estoques, para o Demander. Roda em segundo plano e respeita
@@ -100,5 +123,8 @@ e a URL de webhooks como `$PUBLIC_BASE_URL/webhooks/bling`.
 - Nome exato do header de assinatura dos webhooks do Bling (o código usa `X-Bling-Signature-256`) e a lista de eventos.
 - Como obter o `companyId` da conta Bling no momento da autorização (hoje é informado no cadastro da conexão).
 - Formato de `GET /produtos/lojas` do Bling (o código espera `loja.id` e `preco`).
+- Filtros `numeroDocumento` (contatos), `codigos[]` (produtos) e `numerosLojas[]` (pedidos) da API do Bling.
+- Formato da resposta de `GET /pedidos?idPedido=` do Demander (o código aceita o objeto direto ou dentro de `pedido`).
+- Se mudar o status no Demander tira o pedido da lista de pendentes.
 - Preço promocional das lojas ainda não é enviado (o Demander exige datas de início e fim).
 - Formato de `GET /estoques/saldos` do Bling (o código espera `depositos[]` com `saldoFisico` e `saldoVirtual`).

@@ -28,6 +28,34 @@ export interface PedidoPendente {
   codigo: string;
 }
 
+export interface DemanderPedido {
+  cabecalho: {
+    idPedido: number;
+    codigo?: string;
+    codFilial?: string;
+    codTipoPedido?: string;
+    numOrdemCompra?: string;
+    dataEmissao?: string;
+    previsaoEntrega?: string;
+    codListaPreco?: string;
+    codVendedor?: string;
+    codFormaPagamento?: string;
+    codCondicaoPagamento?: string;
+    codTransportadora?: string;
+    cliente: { idCliente?: number; codCliente?: string; cpfCNPJCliente?: string };
+  };
+  desconto?: { valorDescontoDestacado?: number; percDescontoDestacado?: number };
+  valores?: { valorFrete?: number; valorDespesasAcessorias?: number; valorTotalPedido?: number; [k: string]: unknown };
+  observacoes?: { observacao?: string; observacaoCliente?: string };
+  itens: {
+    codProduto: string;
+    qtde: number;
+    valorUnitarioSemDesconto?: number;
+    valorTotalProdutosComDesconto?: number;
+    [k: string]: unknown;
+  }[];
+}
+
 export class DemanderClient {
   constructor(
     private readonly empresaId: string,
@@ -72,7 +100,7 @@ export class DemanderClient {
   }
 
   getPedido(idPedido: number) {
-    return this.request<Record<string, unknown>>('GET', '/pedidos', { idPedido });
+    return this.request<DemanderPedido>('GET', '/pedidos', { idPedido });
   }
 
   atualizarStatusPedido(idPedido: number, codStatus: number) {
