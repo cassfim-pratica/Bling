@@ -9,6 +9,8 @@ export function fakeCtx(opts: {
   demander?: Record<string, unknown>;
 } = {}) {
   const links = new Map<string, EntityLink>();
+  const mappings = new Map<string, Map<string, string>>(Object.entries(opts.mappings ?? {}).map(([k, v]) => [k, new Map(Object.entries(v))]));
+  const cursors = new Map<string, string>();
   const logs: { status: string; reference?: string; detail?: string }[] = [];
   const demanderCalls: { method: string; body: unknown }[] = [];
   const record = (method: string) => vi.fn(async (body: unknown) => { demanderCalls.push({ method, body }); });
@@ -17,7 +19,10 @@ export function fakeCtx(opts: {
     direction: 'bling_to_demander',
     settings: opts.settings ?? {},
     repo: {
-      getMappings: async (_c: string, kind: string) => new Map(Object.entries(opts.mappings?.[kind] ?? {})),
+      getMappings: async (_c: string, kind: string) => new Map(mappings.get(kind) ?? []),
+      setMappings: vi.fn(async (_c: string, kind: string, values: Map<string, string>) => { mappings.set(kind, new Map(values)); }),
+      getCursor: async (_c: string, r: string) => cursors.get(r),
+      setCursor: async (_c: string, r: string, v: string) => { cursors.set(r, v); },
       getLink: async (_c: string, e: string, id: string) => links.get(`${e}:${id}`),
       getLinkByDemanderKey: async (_c: string, e: string, key: string) =>
         [...links.entries()].find(([k, l]) => k.startsWith(`${e}:`) && l.demanderKey === key)?.[1],
@@ -29,9 +34,10 @@ export function fakeCtx(opts: {
       upsertProduto: record('produto'),
       upsertPreco: record('preco'),
       upsertEstoqueFilial: record('estoque'),
+      upsertCliente: record('cliente'),
       atualizarStatusPedido: vi.fn(async (idPedido: number, codStatus: number) => { demanderCalls.push({ method: 'status', body: { idPedido, codStatus } }); }),
       ...opts.demander,
     },
   } as unknown as ModuleContext;
-  return { ctx, links, logs, demanderCalls };
+  return { ctx, links, logs, demanderCalls, mappings, cursors };
 }

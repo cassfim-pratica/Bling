@@ -28,6 +28,36 @@ export interface PedidoPendente {
   codigo: string;
 }
 
+export interface DemanderCliente {
+  idCliente?: number;
+  codigo: string;
+  nomeRazao: string;
+  nomeFantasia?: string;
+  /** "F" física, "J" jurídica */
+  tipoPessoa: string;
+  cpfCNPJ?: string;
+  codCidade: string;
+  endereco?: string;
+  numero?: string;
+  bairro?: string;
+  cep?: string;
+  uf?: string;
+  telefone1?: string;
+  telefone2?: string;
+  email?: string;
+  ativo?: number;
+  prospecto?: number;
+  dataAlteracao?: string;
+  [k: string]: unknown;
+}
+
+export interface DemanderCidade {
+  codigo: string;
+  nome: string;
+  uf: string;
+  [k: string]: unknown;
+}
+
 export interface DemanderPedido {
   cabecalho: {
     idPedido: number;
@@ -92,6 +122,27 @@ export class DemanderClient {
 
   upsertCliente(c: { codigo: string; [k: string]: unknown }) {
     return this.request('POST', '/clientes', {}, c);
+  }
+
+  /** Clientes alterados a partir de `dataAlteracao` ("Y-m-d H:i:s"), página a página (máx. 500). */
+  async listClientesAlterados(dataAlteracao: string, pagina: number, limite = 500): Promise<DemanderCliente[]> {
+    const res = await this.request<{ clientes?: DemanderCliente[] }>('GET', '/clientes', {
+      dataAlteracao,
+      operadorFiltro: '>=',
+      pagina,
+      limite,
+    });
+    return res.clientes ?? [];
+  }
+
+  async getCliente(idCliente: number): Promise<DemanderCliente | undefined> {
+    const res = await this.request<{ clientes?: DemanderCliente[]; cliente?: DemanderCliente } & Partial<DemanderCliente>>('GET', '/clientes', { idCliente });
+    return res.cliente ?? res.clientes?.[0] ?? (res.codigo ? (res as DemanderCliente) : undefined);
+  }
+
+  async listCidades(pagina: number, limite = 500): Promise<DemanderCidade[]> {
+    const res = await this.request<{ cidades?: DemanderCidade[] }>('GET', '/cidades', { pagina, limite });
+    return res.cidades ?? [];
   }
 
   async listarPedidosPendentes(): Promise<PedidoPendente[]> {

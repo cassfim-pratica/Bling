@@ -60,6 +60,19 @@ describe('montarPedidoBling', () => {
     });
   });
 
+  it('cliente que não existe no Bling é criado a partir do cadastro do Demander', async () => {
+    const createContato = vi.fn(async () => ({ id: 4321 }));
+    const { ctx } = setup({ bling: { findContatoByDocumento: vi.fn(async () => undefined), createContato } });
+    (ctx.demander as unknown as { getCliente: unknown }).getCliente = vi.fn(async () => ({
+      idCliente: 1, codigo: 'C1', nomeRazao: 'Novo', tipoPessoa: 'J', cpfCNPJ: '12345678000190', codCidade: '1',
+    }));
+    pedidoDemander.cabecalho.cliente.idCliente = 1;
+    const body = await montarPedidoBling(ctx, pedidoDemander);
+    delete pedidoDemander.cabecalho.cliente.idCliente;
+    expect(createContato).toHaveBeenCalledTimes(1);
+    expect(body.contato).toEqual({ id: 4321 });
+  });
+
   it('cliente que não existe no Bling gera erro claro', async () => {
     const { ctx } = setup({ bling: { findContatoByDocumento: vi.fn(async () => undefined) } });
     await expect(montarPedidoBling(ctx, pedidoDemander)).rejects.toThrow(/não encontrado no Bling/);

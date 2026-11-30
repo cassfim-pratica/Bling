@@ -112,6 +112,22 @@ export class BlingClient {
     return (res.data ?? []).find((p) => p.numeroLoja === numeroLoja);
   }
 
+  async getContato(id: number): Promise<BlingContato> {
+    const res = await this.request<{ data: BlingContato }>('GET', `/contatos/${id}`);
+    return res.data;
+  }
+
+  async createContato(body: Omit<BlingContato, 'id'>): Promise<{ id: number }> {
+    const res = await this.request<{ data: { id: number } }>('POST', '/contatos', body);
+    return res.data;
+  }
+
+  /** Página da lista de contatos (carga inicial). */
+  async listContatos(pagina: number, limite = 100): Promise<{ id: number }[]> {
+    const res = await this.request<{ data: { id: number }[] }>('GET', `/contatos?pagina=${pagina}&limite=${limite}`);
+    return res.data ?? [];
+  }
+
   /** Preços do produto em cada loja (multilojas). */
   async getProdutoLojas(idProduto: number): Promise<BlingProdutoLoja[]> {
     const res = await this.request<{ data: BlingProdutoLoja[] }>('GET', `/produtos/lojas?idProduto=${encodeURIComponent(idProduto)}`);
@@ -133,6 +149,25 @@ export interface BlingProduto {
   categoria?: { id?: number };
   tributacao?: { ncm?: string };
   [k: string]: unknown;
+}
+
+export interface BlingContato {
+  id: number;
+  nome: string;
+  codigo?: string;
+  /** "A" ativo, "I" inativo, "E" excluído, "S" sem movimento */
+  situacao?: string;
+  numeroDocumento?: string;
+  /** "F" física, "J" jurídica, "E" estrangeiro */
+  tipo?: string;
+  fantasia?: string;
+  telefone?: string;
+  celular?: string;
+  email?: string;
+  ie?: string;
+  endereco?: {
+    geral?: { endereco?: string; numero?: string; complemento?: string; bairro?: string; cep?: string; municipio?: string; uf?: string };
+  };
 }
 
 export interface BlingPedidoVenda {
