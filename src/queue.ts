@@ -17,6 +17,7 @@ export async function startQueue(databaseUrl: string): Promise<PgBoss> {
     retryBackoff: true,
     deadLetter: QUEUE_ERRORS,
   });
+  await boss.createQueue('initial-load', { retryLimit: 5, retryDelay: 60, retryBackoff: true, deadLetter: QUEUE_ERRORS });
   return boss;
 }
 

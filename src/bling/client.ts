@@ -65,8 +65,45 @@ export class BlingClient {
     return res.data ?? [];
   }
 
-  async getProduto(id: number): Promise<{ id: number; codigo: string; nome: string; [k: string]: unknown }> {
-    const res = await this.request<{ data: { id: number; codigo: string; nome: string } }>('GET', `/produtos/${id}`);
+  async getProduto(id: number): Promise<BlingProduto> {
+    const res = await this.request<{ data: BlingProduto }>('GET', `/produtos/${id}`);
     return res.data;
   }
+
+  /** Página da lista de produtos (usada na carga inicial). */
+  async listProdutos(pagina: number, limite = 100): Promise<{ id: number; codigo?: string }[]> {
+    const res = await this.request<{ data: { id: number; codigo?: string }[] }>('GET', `/produtos?pagina=${pagina}&limite=${limite}`);
+    return res.data ?? [];
+  }
+
+  /** Preços do produto em cada loja (multilojas). */
+  async getProdutoLojas(idProduto: number): Promise<BlingProdutoLoja[]> {
+    const res = await this.request<{ data: BlingProdutoLoja[] }>('GET', `/produtos/lojas?idProduto=${encodeURIComponent(idProduto)}`);
+    return res.data ?? [];
+  }
+}
+
+export interface BlingProduto {
+  id: number;
+  codigo: string;
+  nome: string;
+  preco?: number;
+  /** "A" ativo, "I" inativo, "E" excluído */
+  situacao?: string;
+  unidade?: string;
+  gtin?: string;
+  gtinEmbalagem?: string;
+  descricaoCurta?: string;
+  categoria?: { id?: number };
+  tributacao?: { ncm?: string };
+  [k: string]: unknown;
+}
+
+export interface BlingProdutoLoja {
+  id: number;
+  codigo?: string;
+  preco: number;
+  precoPromocional?: number;
+  produto: { id: number };
+  loja: { id: number };
 }

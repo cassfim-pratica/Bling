@@ -8,7 +8,7 @@ export interface ModuleContext {
   direction: Direction;
   settings: Record<string, unknown>;
   repo: Pick<ConnectionRepo, 'getMappings' | 'getLink' | 'saveLink' | 'log'>;
-  bling: Pick<BlingClient, 'getSaldos' | 'getProduto' | 'request'>;
+  bling: Pick<BlingClient, 'getSaldos' | 'getProduto' | 'getProdutoLojas' | 'listProdutos' | 'request'>;
   demander: Pick<DemanderClient, 'upsertEstoqueFilial' | 'upsertProduto' | 'upsertPreco' | 'upsertCliente' | 'listarPedidosPendentes' | 'getPedido' | 'atualizarStatusPedido' | 'request'>;
 }
 
