@@ -26,9 +26,9 @@ Bling <--API v3---- [ middleware ] <--polling-------------- Demander
 
 | Módulo | Sentido | Situação |
 | --- | --- | --- |
+| produtos | Bling -> Demander | Pronto (fase 1) |
+| precos (lista padrão + uma lista por loja do Bling) | Bling -> Demander | Pronto (fase 1) |
 | estoque | Bling -> Demander | Pronto (fase 0) |
-| produtos | Bling -> Demander | Fase 1 |
-| preços (lista por loja do Bling) | Bling -> Demander | Fase 1 |
 | pedidos | Demander -> Bling, status de volta | Fase 2 |
 | clientes | Nos dois sentidos | Fase 3 |
 | contas a receber | Bling -> Demander | Fase 4 |
@@ -63,6 +63,35 @@ curl -X PUT $URL/admin/connections/<id>/mappings/deposito_filial -H "Authorizati
   -d '{"<id do depósito no Bling>":"<codFilialUnidade no Demander>"}'
 ```
 
+### Produtos e preços
+
+```bash
+# Produtos. De-para opcional: categoria do Bling -> grupo de produtos do Demander.
+curl -X PUT $URL/admin/connections/<id>/modules/produtos -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"direction":"bling_to_demander"}'
+curl -X PUT $URL/admin/connections/<id>/mappings/categoria_grupo -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"<id da categoria no Bling>":"<codGrupoProduto>"}'
+
+# Preços. listaPadrao recebe o preço do cadastro; cada loja do Bling mapeada vira uma lista própria.
+# Listas criadas pelo cliente no Demander não são tocadas.
+curl -X PUT $URL/admin/connections/<id>/modules/precos -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"direction":"bling_to_demander","settings":{"listaPadrao":"BLING","percentualDescontoMaximo":0}}'
+curl -X PUT $URL/admin/connections/<id>/mappings/loja_lista_preco -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"<id da loja no Bling>":"<codListaPreco no Demander>"}'
+```
+
+Produto excluído ou inativo no Bling fica **inativo** no Demander (não é apagado).
+
+### Carga inicial
+
+Envia todos os produtos do Bling, com preços e estoques, para o Demander. Roda em segundo plano e respeita
+o limite de 30 req/min do Demander: 1.000 produtos com produto + preço + estoque levam cerca de 1 h 40 min.
+
+```bash
+curl -X POST $URL/admin/connections/<id>/initial-load -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"modules":["produtos","precos","estoque"]}'
+```
+
 No aplicativo do Bling, configure a URL de redirecionamento como `$PUBLIC_BASE_URL/oauth/bling/callback`
 e a URL de webhooks como `$PUBLIC_BASE_URL/webhooks/bling`.
 
@@ -70,4 +99,6 @@ e a URL de webhooks como `$PUBLIC_BASE_URL/webhooks/bling`.
 
 - Nome exato do header de assinatura dos webhooks do Bling (o código usa `X-Bling-Signature-256`) e a lista de eventos.
 - Como obter o `companyId` da conta Bling no momento da autorização (hoje é informado no cadastro da conexão).
+- Formato de `GET /produtos/lojas` do Bling (o código espera `loja.id` e `preco`).
+- Preço promocional das lojas ainda não é enviado (o Demander exige datas de início e fim).
 - Formato de `GET /estoques/saldos` do Bling (o código espera `depositos[]` com `saldoFisico` e `saldoVirtual`).

@@ -80,6 +80,19 @@ describe('OAuth e administração', () => {
     expect(comToken.json()).toEqual({ id: 'conn-novo' });
   });
 
+  it('carga inicial ordena produto antes de preço e estoque', async () => {
+    const { app, send } = setup();
+    const res = await app.inject({ method: 'POST', url: '/admin/connections/conn-1/initial-load', payload: { modules: ['estoque', 'produtos'] }, headers: { authorization: `Bearer ${adminToken}` } });
+    expect(res.statusCode).toBe(202);
+    expect(send).toHaveBeenCalledWith('initial-load', { connectionId: 'conn-1', modules: ['produtos', 'estoque'], pagina: 1 });
+  });
+
+  it('carga inicial recusa módulo desconhecido', async () => {
+    const { app } = setup();
+    const res = await app.inject({ method: 'POST', url: '/admin/connections/conn-1/initial-load', payload: { modules: ['pedidos'] }, headers: { authorization: `Bearer ${adminToken}` } });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('gera link de autorização do Bling com state', async () => {
     const { app } = setup();
     const res = await app.inject({ method: 'GET', url: '/admin/connections/conn-1/bling/authorize', headers: { authorization: `Bearer ${adminToken}` } });

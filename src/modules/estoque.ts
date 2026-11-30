@@ -1,6 +1,7 @@
 import { hashPayload } from '../lib/hash.js';
 import { demanderDateTime } from '../lib/dates.js';
 import type { BlingJob, ModuleContext, SyncModule } from './types.js';
+import { resolveCodigo } from './shared.js';
 
 export const MAPPING_DEPOSITO_FILIAL = 'deposito_filial';
 
@@ -59,14 +60,3 @@ export const estoqueModule: SyncModule = {
     }
   },
 };
-
-/** O código (SKU) do produto no Bling é a chave do produto no Demander. */
-async function resolveCodigo(ctx: ModuleContext, productId: number, codigo?: string): Promise<string> {
-  if (codigo) return codigo;
-  const link = await ctx.repo.getLink(ctx.connection.id, 'produto', String(productId));
-  if (link) return link.demanderKey;
-  const produto = await ctx.bling.getProduto(productId);
-  if (!produto.codigo) throw new Error(`Produto ${productId} sem código (SKU) no Bling`);
-  await ctx.repo.saveLink(ctx.connection.id, 'produto', { blingId: String(productId), demanderKey: produto.codigo, lastHash: null }, 'bling');
-  return produto.codigo;
-}

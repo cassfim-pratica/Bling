@@ -6,6 +6,7 @@ import { authorizeUrl, exchangeCode, type BlingApp } from '../bling/oauth.js';
 import { blingEventSchema, verifyBlingSignature } from '../bling/webhook.js';
 import type { ConnectionRepo } from '../connections/repo.js';
 import { enqueueBlingEvent } from '../queue.js';
+import { INITIAL_LOAD_EVENTS, QUEUE_INITIAL_LOAD, type InitialLoadJob } from '../initialLoad.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -123,6 +124,19 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const body = z.record(z.string(), z.string()).parse(req.body);
     for (const [source, target] of Object.entries(body)) await deps.repo.setMapping(id, kind, source, target);
     return { ok: true, count: Object.keys(body).length };
+  });
+
+  // Carga inicial: envia ao Demander todos os produtos do Bling (e seus preços e estoques).
+  app.post('/admin/connections/:id/initial-load', { preHandler: requireAdmin }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = z
+      .object({ modules: z.array(z.enum(Object.keys(INITIAL_LOAD_EVENTS) as [string, ...string[]])).min(1).default(['produtos', 'precos', 'estoque']) })
+      .parse(req.body ?? {});
+    // Produto sempre antes de preço e estoque.
+    const order = Object.keys(INITIAL_LOAD_EVENTS);
+    const modules = [...new Set(body.modules)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    await deps.boss.send(QUEUE_INITIAL_LOAD, { connectionId: id, modules, pagina: 1 } satisfies InitialLoadJob);
+    return reply.code(202).send({ started: true, modules });
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
