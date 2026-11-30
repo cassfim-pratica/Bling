@@ -51,6 +51,23 @@ export interface DemanderCliente {
   [k: string]: unknown;
 }
 
+export interface DemanderTitulo {
+  codigo: string;
+  numParcela?: string;
+  cpfCNPJCliente: string;
+  /** Y-m-d */
+  dataEmissao: string;
+  dataVencimento: string;
+  tipoTitulo: string;
+  valor: number;
+  quitado?: 0 | 1;
+  ativo?: 0 | 1;
+  dataPagamento?: string;
+  numeroDocumento?: string;
+  codVendedor?: number;
+  codFilial?: string;
+}
+
 export interface DemanderCidade {
   codigo: string;
   nome: string;
@@ -143,6 +160,10 @@ export class DemanderClient {
   async listCidades(pagina: number, limite = 500): Promise<DemanderCidade[]> {
     const res = await this.request<{ cidades?: DemanderCidade[] }>('GET', '/cidades', { pagina, limite });
     return res.cidades ?? [];
+  }
+
+  upsertTitulo(t: DemanderTitulo) {
+    return this.request('POST', '/titulos-financeiros', {}, t);
   }
 
   async listarPedidosPendentes(): Promise<PedidoPendente[]> {

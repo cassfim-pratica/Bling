@@ -67,6 +67,14 @@ describe.skipIf(!url)('banco de dados (integração)', () => {
     expect(await repo.listConnectionsWithModule('clientes')).toContain(id);
   });
 
+  it('estado do vínculo: lista títulos abertos e mantém o estado quando não informado', async () => {
+    const id = await repo.create({ name: 'Cliente E', demanderEmpresaId: '14', demanderToken: 't' });
+    await repo.saveLink(id, 'titulo', { blingId: '10', demanderKey: '10:1', lastHash: 'a', state: 'aberto' }, 'bling');
+    await repo.saveLink(id, 'titulo', { blingId: '11', demanderKey: '11:1', lastHash: 'b', state: 'final' }, 'bling');
+    await repo.saveLink(id, 'titulo', { blingId: '10', demanderKey: '10:1', lastHash: 'c' }, 'bling');
+    expect((await repo.listLinksByState(id, 'titulo', 'aberto')).map((l) => l.blingId)).toEqual(['10']);
+  });
+
   it('state do OAuth é de uso único', async () => {
     const id = await repo.create({ name: 'Cliente B', demanderEmpresaId: '11', demanderToken: 't' });
     await repo.createOAuthState(id, 'state-1');

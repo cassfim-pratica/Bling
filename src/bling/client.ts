@@ -128,6 +128,18 @@ export class BlingClient {
     return res.data ?? [];
   }
 
+  /** Contas a receber por situação (1 em aberto, 2 recebida, 3 parcialmente recebida, 4 devolvida, 5 cancelada). */
+  async listContasReceber(situacoes: number[], pagina: number, limite = 100): Promise<BlingContaReceber[]> {
+    const qs = situacoes.map((s) => `situacoes[]=${s}`).join('&');
+    const res = await this.request<{ data: BlingContaReceber[] }>('GET', `/contas/receber?${qs}&pagina=${pagina}&limite=${limite}`);
+    return res.data ?? [];
+  }
+
+  async getContaReceber(id: number): Promise<BlingContaReceber> {
+    const res = await this.request<{ data: BlingContaReceber }>('GET', `/contas/receber/${id}`);
+    return res.data;
+  }
+
   /** Preços do produto em cada loja (multilojas). */
   async getProdutoLojas(idProduto: number): Promise<BlingProdutoLoja[]> {
     const res = await this.request<{ data: BlingProdutoLoja[] }>('GET', `/produtos/lojas?idProduto=${encodeURIComponent(idProduto)}`);
@@ -168,6 +180,22 @@ export interface BlingContato {
   endereco?: {
     geral?: { endereco?: string; numero?: string; complemento?: string; bairro?: string; cep?: string; municipio?: string; uf?: string };
   };
+}
+
+export interface BlingContaReceber {
+  id: number;
+  situacao: number;
+  vencimento: string;
+  valor: number;
+  saldo?: number;
+  dataEmissao?: string;
+  numeroDocumento?: string;
+  contato: { id: number; numeroDocumento?: string };
+  formaPagamento?: { id: number };
+  vendedor?: { id: number };
+  /** data do último recebimento, quando houver (a confirmar na API) */
+  dataPagamento?: string;
+  [k: string]: unknown;
 }
 
 export interface BlingPedidoVenda {
