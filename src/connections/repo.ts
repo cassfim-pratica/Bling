@@ -23,6 +23,8 @@ export interface EntityLink {
   blingId: string;
   demanderKey: string;
   lastHash: string | null;
+  /** estado no último envio (ex.: "aberto", "final"); opcional */
+  state?: string | null;
 }
 
 /** Acesso ao banco para tudo que é por conexão: credenciais, módulos, de-paras, vínculos e log. */
@@ -117,11 +119,11 @@ export class ConnectionRepo {
 
   async getLink(id: string, entity: string, blingId: string): Promise<EntityLink | undefined> {
     const res = await this.db.query(
-      'SELECT bling_id, demander_key, last_hash FROM entity_links WHERE connection_id = $1 AND entity = $2 AND bling_id = $3',
+      'SELECT bling_id, demander_key, last_hash, state FROM entity_links WHERE connection_id = $1 AND entity = $2 AND bling_id = $3',
       [id, entity, blingId],
     );
     const r = res.rows[0];
-    return r ? { blingId: r.bling_id, demanderKey: r.demander_key, lastHash: r.last_hash } : undefined;
+    return r ? { blingId: r.bling_id, demanderKey: r.demander_key, lastHash: r.last_hash, state: r.state } : undefined;
   }
 
   async getLinkByDemanderKey(id: string, entity: string, demanderKey: string): Promise<EntityLink | undefined> {
@@ -130,7 +132,7 @@ export class ConnectionRepo {
       [id, entity, demanderKey],
     );
     const r = res.rows[0];
-    return r ? { blingId: r.bling_id, demanderKey: r.demander_key, lastHash: r.last_hash } : undefined;
+    return r ? { blingId: r.bling_id, demanderKey: r.demander_key, lastHash: r.last_hash, state: r.state } : undefined;
   }
 
   /** Conexões ativas com o módulo ligado (usado pelo polling). */
@@ -145,13 +147,24 @@ export class ConnectionRepo {
 
   async saveLink(id: string, entity: string, link: EntityLink, origin: 'bling' | 'demander'): Promise<void> {
     await this.db.query(
-      `INSERT INTO entity_links (connection_id, entity, bling_id, demander_key, last_hash, last_origin, last_synced_at)
-       VALUES ($1, $2, $3, $4, $5, $6, now())
+      `INSERT INTO entity_links (connection_id, entity, bling_id, demander_key, last_hash, last_origin, last_synced_at, state)
+       VALUES ($1, $2, $3, $4, $5, $6, now(), $7)
        ON CONFLICT (connection_id, entity, bling_id)
-       DO UPDATE SET demander_key = $4, last_hash = $5, last_origin = $6, last_synced_at = now()`,
-      [id, entity, link.blingId, link.demanderKey, link.lastHash, origin],
+       DO UPDATE SET demander_key = $4, last_hash = $5, last_origin = $6, last_synced_at = now(),
+                     state = COALESCE($7, entity_links.state)`,
+      [id, entity, link.blingId, link.demanderKey, link.lastHash, origin, link.state ?? null],
     );
   }
+
+  /** Vínculos de uma entidade num estado (ex.: títulos ainda abertos). */
+  async listLinksByState(id: string, entity: string, state: string): Promise<EntityLink[]> {
+    const res = await this.db.query(
+      'SELECT bling_id, demander_key, last_hash, state FROM entity_links WHERE connection_id = $1 AND entity = $2 AND state = $3',
+      [id, entity, state],
+    );
+    return res.rows.map((r) => ({ blingId: r.bling_id, demanderKey: r.demander_key, lastHash: r.last_hash, state: r.state }));
+  }
+
 
   async getCursor(id: string, resource: string): Promise<string | undefined> {
     const res = await this.db.query<{ cursor_value: string }>(

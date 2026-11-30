@@ -7,17 +7,17 @@ export interface ModuleContext {
   connection: Connection;
   direction: Direction;
   settings: Record<string, unknown>;
-  repo: Pick<ConnectionRepo, 'getMappings' | 'setMappings' | 'getLink' | 'getLinkByDemanderKey' | 'saveLink' | 'log' | 'getCursor' | 'setCursor'>;
+  repo: Pick<ConnectionRepo, 'getMappings' | 'setMappings' | 'getLink' | 'getLinkByDemanderKey' | 'saveLink' | 'log' | 'getCursor' | 'setCursor' | 'listLinksByState'>;
   bling: Pick<
     BlingClient,
     | 'getSaldos' | 'getProduto' | 'getProdutoLojas' | 'listProdutos' | 'request'
     | 'findContatoByDocumento' | 'findProdutoByCodigo' | 'createPedidoVenda' | 'getPedidoVenda' | 'findPedidoVendaByNumeroLoja'
-    | 'getContato' | 'createContato' | 'listContatos'
+    | 'getContato' | 'createContato' | 'listContatos' | 'listContasReceber' | 'getContaReceber'
   >;
   demander: Pick<
     DemanderClient,
     | 'upsertEstoqueFilial' | 'upsertProduto' | 'upsertPreco' | 'upsertCliente' | 'listarPedidosPendentes' | 'getPedido'
-    | 'atualizarStatusPedido' | 'request' | 'listClientesAlterados' | 'getCliente' | 'listCidades'
+    | 'atualizarStatusPedido' | 'request' | 'listClientesAlterados' | 'getCliente' | 'listCidades' | 'upsertTitulo'
   >;
 }
 
@@ -42,6 +42,6 @@ export interface SyncModule {
   keyFromBlingEvent(event: BlingEvent): string | undefined;
   /** Processa um registro vindo do Bling. */
   handleFromBling?(ctx: ModuleContext, job: BlingJob): Promise<void>;
-  /** Rodada de polling no Demander (pedidos pendentes, clientes alterados...). */
+  /** Rodada periódica (a cada 3 min): polling no Demander (pedidos, clientes) ou no Bling (contas a receber). */
   pollDemander?(ctx: ModuleContext): Promise<void>;
 }

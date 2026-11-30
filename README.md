@@ -31,7 +31,7 @@ Bling <--API v3---- [ middleware ] <--polling-------------- Demander
 | estoque | Bling -> Demander | Pronto (fase 0) |
 | pedidos | Demander -> Bling, status de volta | Pronto (fase 2) |
 | clientes | Nos dois sentidos | Pronto (fase 3) |
-| contas a receber | Bling -> Demander | Fase 4 |
+| contas_receber | Bling -> Demander (títulos financeiros) | Pronto (fase 4) |
 
 ## Rodando localmente
 
@@ -119,6 +119,20 @@ curl -X PUT $URL/admin/connections/<id>/modules/clientes -H "Authorization: Bear
   -d '{"direction":"both"}'
 ```
 
+### Contas a receber
+
+A cada 30 minutos (configurável) o serviço lê as contas em aberto no Bling e grava como títulos financeiros
+no Demander, com o saldo que falta receber. Quando uma conta sai da lista de abertas, ela é consultada:
+recebida vira **quitada** (com a data de pagamento), cancelada ou devolvida vira **inativa**.
+Contas já pagas antes de ligar o módulo não são enviadas.
+
+```bash
+curl -X PUT $URL/admin/connections/<id>/modules/contas_receber -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"direction":"bling_to_demander","settings":{"intervaloMinutos":30,"tipoTituloPadrao":"Boleto"}}'
+# Opcional: forma de pagamento do Bling -> tipo do título no Demander
+curl -X PUT $URL/admin/connections/<id>/mappings/forma_pagamento_tipo ... -d '{"<id da forma no Bling>":"Boleto"}'
+```
+
 ### Carga inicial
 
 Envia todos os produtos do Bling, com preços e estoques, e todos os clientes para o Demander. Roda em segundo plano e respeita
@@ -140,6 +154,7 @@ e a URL de webhooks como `$PUBLIC_BASE_URL/webhooks/bling`.
 - Filtros `numeroDocumento` (contatos), `codigos[]` (produtos) e `numerosLojas[]` (pedidos) da API do Bling.
 - Formato da resposta de `GET /pedidos?idPedido=` do Demander (o código aceita o objeto direto ou dentro de `pedido`).
 - Eventos de webhook de contatos do Bling (o código espera `contact.created` e `contact.updated`).
+- Campos de `GET /contas/receber` do Bling: `saldo`, `dataPagamento`, `numeroDocumento` e o filtro `situacoes[]`.
 - Campos de cidade (`codigo`, `nome`, `uf`), `tipoPessoa` ("F"/"J") e `email` na API do Demander.
 - Se mudar o status no Demander tira o pedido da lista de pendentes.
 - Preço promocional das lojas ainda não é enviado (o Demander exige datas de início e fim).
